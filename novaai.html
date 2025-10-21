@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Novacraft AI</title>
+    <!-- Load Tailwind CSS --><script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            min-height: 100vh;
+            background-color: #121212; /* Dark background */
+        }
+        .container {
+            max-width: 1200px;
+        }
+        /* Custom scrollbar for a dark theme */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1f2937;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #4b5563;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #6b7280;
+        }
+        .loading-spinner {
+            border-top-color: #3b82f6;
+            animation: spin 1s ease-in-out infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="text-white">
+    <div id="app" class="container mx-auto p-4 md:p-8">
+        <header class="text-center mb-10">
+            <h1 class="text-4xl font-extrabold text-blue-400 mb-2">Novacraft AI</h1>
+            <p class="text-gray-400">Upload an image and describe how you want to edit it using the power of AI.</p>
+            <p id="error-message" class="text-red-500 font-medium mt-3 hidden"></p>
+        </header>
+
+        <section class="bg-gray-800 p-6 rounded-xl shadow-2xl mb-8">
+            <h2 class="text-2xl font-semibold mb-4 text-blue-300">1. Upload & Instruct</h2>
+
+            <!-- File Input --><div class="mb-4">
+                <label for="image-upload" class="block text-sm font-medium text-gray-300 mb-2">Upload Source Image (JPEG or PNG):</label>
+                <input type="file" id="image-upload" accept="image/jpeg, image/png" class="block w-full text-sm text-gray-400
+                    file:mr-4 file:py-2 file:px-4
+                    file:rounded-full file:border-0
+                    file:text-sm file:font-semibold
+                    file:bg-blue-500 file:text-white
+                    hover:file:bg-blue-600
+                " onchange="app.handleImageUpload(event)">
+            </div>
+
+            <!-- Prompt Input --><div class="mb-6">
+                <label for="edit-prompt" class="block text-sm font-medium text-gray-300 mb-2">Editing Prompt (e.g., "Give the dog a superhero cape and put it on a mountain top."):</label>
+                <textarea id="edit-prompt" rows="3" class="w-full p-3 rounded-lg bg-gray-700 border border-gray-600 focus:ring-blue-500 focus:border-blue-500 text-white" placeholder="Describe the desired edit..."></textarea>
+            </div>
+
+            <!-- Action Button --><button id="edit-button" onclick="app.editImage()" class="w-full py-3 px-4 bg-blue-600 hover:bg-blue-700 rounded-lg font-bold text-lg transition duration-300 disabled:opacity-50" disabled>
+                Generate Edited Photo
+            </button>
+        </section>
+
+        <!-- Preview and Result Section --><section class="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8">
+            <!-- Source Image Preview --><div class="bg-gray-800 p-6 rounded-xl shadow-2xl">
+                <h2 class="text-xl font-semibold mb-4 text-gray-300">Source Image Preview</h2>
+                <div id="source-preview-container" class="aspect-video bg-gray-700 rounded-lg flex items-center justify-center p-4">
+                    <img id="source-image" class="max-w-full max-h-full rounded-lg shadow-lg hidden" alt="Source Image">
+                    <p id="source-placeholder" class="text-gray-500">Image will appear here after upload.</p>
+                </div>
+            </div>
+
+            <!-- Edited Image Result --><div class="bg-gray-800 p-6 rounded-xl shadow-2xl relative min-h-[300px]">
+                <h2 class="text-xl font-semibold mb-4 text-blue-300">Edited Image Result</h2>
+                <div id="result-container" class="aspect-video bg-gray-700 rounded-lg flex items-center justify-center p-4">
+                    <!-- Loading Indicator --><div id="loading-indicator" class="flex flex-col items-center justify-center hidden">
+                        <div class="loading-spinner h-10 w-10 border-4 border-gray-600 rounded-full border-solid"></div>
+                        <p class="mt-3 text-blue-400">AI is editing your photo...</p>
+                    </div>
+
+                    <!-- Result Image --><img id="result-image" class="max-w-full max-h-full rounded-lg shadow-lg hidden" alt="Edited Image">
+                    <p id="result-placeholder" class="text-gray-500">Edited image will appear here.</p>
+                </div>
+                <div id="download-container" class="text-center mt-4 hidden">
+                    <a id="download-link" href="#" download="gemini_edited_image.png" class="inline-flex items-center py-2 px-4 bg-green-600 hover:bg-green-700 text-white font-medium rounded-lg transition duration-300">
+                        <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                        Download Image
+                    </a>
+                </div>
+            </div>
+        </section>
+
+    </div>
+
+    <footer class="text-center text-gray-500 text-sm py-6 bg-gray-900 mt-auto">
+        Made by <a href="https://www.instagram.com/i_am_shivamsoni/">Shivam Soni</a>
+    </footer>
+
+    <script type="module">
+        // --- Firebase/Authentication Boilerplate (Mandatory for the execution environment) ---
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global variables provided by the environment
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let db;
+        let auth;
+        let userId;
+
+        if (Object.keys(firebaseConfig).length > 0) {
+            const app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+            setLogLevel('Debug');
+
+            // Authenticate user
+            (async () => {
+                try {
+                    if (initialAuthToken) {
+                        const userCredential = await signInWithCustomToken(auth, initialAuthToken);
+                        userId = userCredential.user.uid;
+                    } else {
+                        const userCredential = await signInAnonymously(auth);
+                        userId = userCredential.user.uid;
+                    }
+                } catch (error) {
+                    console.error("Firebase Auth failed:", error);
+                    userId = crypto.randomUUID();
+                }
+            })();
+        } else {
+             // Fallback ID if Firebase is not configured
+             userId = crypto.randomUUID();
+        }
+
+        // --- Core Application Logic ---
+
+        const state = {
+            inputImageBase64: null,
+            inputImageMimeType: null,
+            apiKey: "", // Placeholder for API key
+            // This is the 'nano banana' model: gemini-2.5-flash-image-preview
+            apiUrl: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image-preview:generateContent",
+            isProcessing: false,
+        };
+
+        const elements = {
+            imageUpload: document.getElementById('image-upload'),
+            editPrompt: document.getElementById('edit-prompt'),
+            editButton: document.getElementById('edit-button'),
+            sourceImage: document.getElementById('source-image'),
+            sourcePlaceholder: document.getElementById('source-placeholder'),
+            resultImage: document.getElementById('result-image'),
+            resultPlaceholder: document.getElementById('result-placeholder'),
+            loadingIndicator: document.getElementById('loading-indicator'),
+            errorMessage: document.getElementById('error-message'),
+            downloadContainer: document.getElementById('download-container'),
+            downloadLink: document.getElementById('download-link'),
+        };
+
+        function updateUIState() {
+            elements.editButton.disabled = state.isProcessing || !state.inputImageBase64;
+            elements.editButton.textContent = state.isProcessing ? "Processing..." : "Generate Edited Photo";
+
+            if (state.isProcessing) {
+                elements.loadingIndicator.classList.remove('hidden');
+                elements.resultPlaceholder.classList.add('hidden');
+                elements.resultImage.classList.add('hidden');
+                elements.downloadContainer.classList.add('hidden');
+            } else {
+                elements.loadingIndicator.classList.add('hidden');
+            }
+        }
+
+        function displayError(message) {
+            elements.errorMessage.textContent = message;
+            elements.errorMessage.classList.remove('hidden');
+            console.error("Application Error:", message);
+        }
+
+        function clearError() {
+            elements.errorMessage.classList.add('hidden');
+            elements.errorMessage.textContent = '';
+        }
+
+        function base64ToDataURL(base64, mimeType) {
+            return `data:${mimeType};base64,${base64}`;
+        }
+
+        // Utility for converting DataURL (Base64) to just the Base64 data part
+        function getDataPartFromDataURL(dataUrl) {
+            return dataUrl.split(',')[1];
+        }
+
+        async function fetchWithExponentialBackoff(url, options, maxRetries = 5) {
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (response.status === 429 && i < maxRetries - 1) {
+                        const delay = Math.pow(2, i) * 1000 + Math.random() * 1000;
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        continue; // Retry
+                    }
+                    if (!response.ok) {
+                         // Throw a structured error for non-429 failures
+                        const errorData = await response.json();
+                        throw new Error(`API Error: ${response.status} - ${errorData.error?.message || 'Unknown error'}`);
+                    }
+                    return response;
+                } catch (error) {
+                    if (error.message.includes("API Error")) {
+                        throw error; // Re-throw specific API errors immediately
+                    }
+                    // For network/CORS issues, retry if not last attempt
+                    if (i === maxRetries - 1) throw error;
+                    const delay = Math.pow(2, i) * 1000 + Math.random() * 1000;
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                }
+            }
+        }
+
+
+        async function callGeminiImageEditor(prompt, base64Data, mimeType) {
+            const fullApiUrl = `${state.apiUrl}?key=${state.apiKey}`;
+
+            const payload = {
+                contents: [
+                    {
+                        role: "user",
+                        parts: [
+                            { text: prompt },
+                            {
+                                inlineData: {
+                                    mimeType: mimeType,
+                                    data: base64Data
+                                }
+                            }
+                        ]
+                    }
+                ],
+                generationConfig: {
+                    responseModalities: ['TEXT', 'IMAGE']
+                },
+            };
+
+            const options = {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            };
+
+            const response = await fetchWithExponentialBackoff(fullApiUrl, options);
+            const result = await response.json();
+
+            const imagePart = result?.candidates?.[0]?.content?.parts?.find(p => p.inlineData && p.inlineData.mimeType.startsWith('image/'));
+
+            if (!imagePart) {
+                // If no image part is found, check for error messages
+                const textPart = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                let errorMessage = textPart || "Image generation failed. No image data returned.";
+
+                // Check for safety filter rejection
+                if (result?.candidates?.[0]?.finishReason === "SAFETY") {
+                    errorMessage = "Image generation failed due to safety concerns. Please adjust your prompt or image.";
+                }
+
+                throw new Error(errorMessage);
+            }
+
+            // The model is expected to return PNG or JPEG, so we'll use PNG for the output display for simplicity.
+            const resultBase64 = imagePart.inlineData.data;
+            const resultMimeType = 'image/png'; // Explicitly set output format for display/download
+            return { base64: resultBase64, mimeType: resultMimeType };
+        }
+
+        window.app = {
+            handleImageUpload: function(event) {
+                clearError();
+                const file = event.target.files[0];
+                if (!file) return;
+
+                if (!file.type.startsWith('image/')) {
+                    displayError("Please upload a valid image file (JPEG or PNG).");
+                    return;
+                }
+
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const dataUrl = e.target.result;
+                    state.inputImageMimeType = file.type;
+                    state.inputImageBase64 = getDataPartFromDataURL(dataUrl);
+
+                    elements.sourceImage.src = dataUrl;
+                    elements.sourceImage.classList.remove('hidden');
+                    elements.sourcePlaceholder.classList.add('hidden');
+
+                    // Reset result area
+                    elements.resultImage.classList.add('hidden');
+                    elements.resultPlaceholder.classList.remove('hidden');
+                    elements.downloadContainer.classList.add('hidden');
+
+                    updateUIState();
+                };
+                reader.onerror = () => displayError("Failed to read the file.");
+                reader.readAsDataURL(file);
+            },
+
+            editImage: async function() {
+                clearError();
+                const prompt = elements.editPrompt.value.trim();
+
+                if (!state.inputImageBase64) {
+                    displayError("Please upload a source image first.");
+                    return;
+                }
+                if (!prompt) {
+                    displayError("Please enter an editing prompt.");
+                    return;
+                }
+
+                state.isProcessing = true;
+                updateUIState();
+
+                try {
+                    const result = await callGeminiImageEditor(prompt, state.inputImageBase64, state.inputImageMimeType);
+                    const resultDataUrl = base64ToDataURL(result.base64, result.mimeType);
+
+                    elements.resultImage.src = resultDataUrl;
+                    elements.resultImage.classList.remove('hidden');
+                    elements.resultPlaceholder.classList.add('hidden');
+
+                    // Set download link
+                    elements.downloadLink.href = resultDataUrl;
+                    elements.downloadContainer.classList.remove('hidden');
+
+                } catch (e) {
+                    displayError(e.message || "An unexpected error occurred during image generation.");
+                } finally {
+                    state.isProcessing = false;
+                    updateUIState();
+                }
+            }
+        };
+
+        // Initial UI update on load
+        document.addEventListener('DOMContentLoaded', () => {
+            updateUIState();
+        });
+
+        // Listen for prompt input to enable/disable button
+        elements.editPrompt.addEventListener('input', updateUIState);
+
+    </script>
+</body>
+</html>
